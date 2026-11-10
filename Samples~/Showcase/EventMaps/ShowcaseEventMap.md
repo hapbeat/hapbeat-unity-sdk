@@ -187,7 +187,7 @@ _Auto-generated from `Assets/Samples/Hapbeat SDK/<version>/Showcase/EventMaps/Sh
 - **id**: `17df415ff7784c9baf207ee84ba64b13`
 - **mode**: StreamClip
 - **eventId** (inactive): `showcase-kit.z5_shot_light`
-- **streamClip** ←: `Assets/Samples/Hapbeat SDK/<version>/Showcase/Kit/showcase-kit/stream-clips/z5_shot_light.wav` (16000 Hz, 2ch, 0.09s)
+- **streamClip** ←: `Assets/Samples/Hapbeat SDK/<version>/Showcase/Kit/showcase-kit/stream-clips/z5_shot_light.wav` (16000 Hz, 2ch, 0.20s)
 - **gain (authored)**: 1.00
 - **manifest clip_gain (cached)**: 0.30
 - **effective gain**: 0.30
