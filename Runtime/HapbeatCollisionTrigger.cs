@@ -210,7 +210,8 @@ namespace Hapbeat
                             Debug.LogWarning($"[Hapbeat] VelocityScaled StreamClip but streamClip null on '{label}'", this);
                         return;
                     }
-                    mgr.StreamAudioClipUnreported(entry.streamClip, scaledGain, scaledGain, target, loop: false);
+                    mgr.StreamAudioClipUnreported(entry.streamClip, scaledGain, scaledGain, target, loop: false,
+                        playbackRate: PlaybackRate);
                     if (_verboseLog)
                         Debug.Log($"[Hapbeat] ♪ {label} velocity-scaled stream (gain={scaledGain:F2})", this);
                     break;

@@ -473,7 +473,8 @@ namespace Hapbeat
                     }
                     // One-shots never loop — entry.loop applies only to the Loop phase,
                     // which goes through the inherited FireHaptic() path.
-                    HapbeatManager.Instance.StreamAudioClipUnreported(entry.streamClip, gain, gain, target, loop: false);
+                    HapbeatManager.Instance.StreamAudioClipUnreported(entry.streamClip, gain, gain, target, loop: false,
+                        playbackRate: PlaybackRate);
                     break;
             }
         }
