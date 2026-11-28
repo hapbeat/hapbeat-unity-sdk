@@ -70,6 +70,12 @@ namespace Hapbeat
         /// Mono clips are upmixed to stereo before linear balance is applied.
         /// </summary>
         StreamPan,
+        /// <summary>
+        /// Playback rate (pitch), 0.25..4: the output range is used as the rate itself
+        /// (1 = as authored, 2 = an octave up in half the time). Frequency and length change
+        /// together (contracts sdk-multi-stream.md §5.11). Values outside 0.25..4 are clamped.
+        /// </summary>
+        StreamRate,
     }
 
     /// <summary>
@@ -82,7 +88,8 @@ namespace Hapbeat
     /// Requires the trigger entry to be in <c>StreamClip</c> mode. While the
     /// stream is active, <see cref="Update"/> reads the source value, applies
     /// the curve + output range, and writes it into
-    /// <see cref="HapbeatStreamPlayback.Gain"/> or <see cref="HapbeatStreamPlayback.Pan"/>.
+    /// <see cref="HapbeatStreamPlayback.Gain"/>, <see cref="HapbeatStreamPlayback.Pan"/> or
+    /// <see cref="HapbeatStreamPlayback.PlaybackRate"/>.
     /// No Unity AudioSource is involved — the modulation happens entirely on
     /// the SDK side just before samples hit the wire.
     /// </para>
@@ -139,7 +146,9 @@ namespace Hapbeat
         [Tooltip("Which stream parameter to control.\n" +
                  "StreamGain: overall volume multiplier (0..2) on the active " +
                  "StreamClip playback.\n" +
-                 "StreamPan: stereo pan (-1..+1). Mono clips are upmixed to stereo, then linear balance is applied.")]
+                 "StreamPan: stereo pan (-1..+1). Mono clips are upmixed to stereo, then linear balance is applied.\n" +
+                 "StreamRate: playback rate (pitch, 0.25..4). The output range is the rate itself; " +
+                 "frequency and length change together.")]
         [SerializeField]
         private BindingOutputParameter _outputParameter = BindingOutputParameter.StreamGain;
 
@@ -449,6 +458,10 @@ namespace Hapbeat
                         // Pan is a position (-1..+1), not a multiplier — assign directly.
                         playback.Pan = output;
                         break;
+                    case BindingOutputParameter.StreamRate:
+                        // A rate, not a multiplier: the output range is the rate (0.25..4, clamped by the setter).
+                        playback.PlaybackRate = output;
+                        break;
                 }
             }
             else if (_trigger == null && _candidateTriggers.Count == 0 && !_warnedNoTrigger)
@@ -534,7 +547,7 @@ namespace Hapbeat
             var playback = _trigger != null ? _trigger.ActivePlayback : null;
             string playbackInfo = playback == null
                 ? "(no active stream)"
-                : $"gain={playback.Gain:F2} pan={playback.Pan:F2} stopped={playback.IsStopped}";
+                : $"gain={playback.Gain:F2} pan={playback.Pan:F2} rate={playback.PlaybackRate:F2} stopped={playback.IsStopped}";
             Debug.Log(
                 $"[HapbeatBinding] STATE on {name}:\n" +
                 $"  mode={linkInfo}\n" +
@@ -608,13 +621,22 @@ namespace Hapbeat
         /// <see cref="BindingOutputParameter.StreamPan"/> — relevant to the
         /// pre-stream-start initial-pan pre-seed path (gain と対称)。
         /// </summary>
-        public bool IsStreamPanOutput
+        public bool IsStreamPanOutput => EffectiveOutput == BindingOutputParameter.StreamPan;
+
+        /// <summary>
+        /// Whether this binding's effective output parameter is
+        /// <see cref="BindingOutputParameter.StreamRate"/> — the initial-rate pre-seed at
+        /// stream start (the same as gain and pan).
+        /// </summary>
+        public bool IsStreamRateOutput => EffectiveOutput == BindingOutputParameter.StreamRate;
+
+        /// <summary>The output parameter in effect (the linked preset's when linked, else the local field).</summary>
+        public BindingOutputParameter EffectiveOutput
         {
             get
             {
                 if (!_initialized) Initialize();
-                return EffectiveOutputParameter(ResolveLinkedPreset())
-                    == BindingOutputParameter.StreamPan;
+                return EffectiveOutputParameter(ResolveLinkedPreset());
             }
         }
 

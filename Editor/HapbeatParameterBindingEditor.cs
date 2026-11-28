@@ -163,7 +163,9 @@ namespace Hapbeat.Editor
                         "StreamGain: overall volume multiplier on the active StreamClip " +
                         "playback, on top of clip_gain × entry.gain (the product is capped at 1). " +
                         "Use for strength modulation.\n" +
-                        "StreamPan: stereo pan (-1..+1). Ignored for mono clips."));
+                        "StreamPan: stereo pan (-1..+1). Ignored for mono clips.\n" +
+                        "StreamRate: playback rate (pitch, 0.25..4). The output range is the rate itself " +
+                        "(1 = as authored); frequency and length change together."));
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("_outputMin"),
                     new GUIContent("Output Min", "Output value when input = inputMin."));
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("_outputMax"),
@@ -482,6 +484,12 @@ namespace Hapbeat.Editor
                         {
                             newPreset.outputMin = -1f;
                             newPreset.outputMax = 1f;
+                        }
+                        // Rate output: start from "as authored" up to an octave above.
+                        else if (newPreset.outputParameter == BindingOutputParameter.StreamRate)
+                        {
+                            newPreset.outputMin = 1f;
+                            newPreset.outputMax = 2f;
                         }
 
                         entry.bindings.Add(newPreset);

@@ -873,7 +873,7 @@ namespace Hapbeat
         /// raising <see cref="Fired"/>: for the trigger paths, which report the fire themselves.
         /// </summary>
         internal HapbeatStreamPlayback StreamAudioClipUnreported(AudioClip clip, float baselineGain, float initialGain,
-            string target, bool loop, double startDelaySeconds = 0)
+            string target, bool loop, double startDelaySeconds = 0, float playbackRate = 1f)
         {
             if (!EnsureConnected()) return null;
             if (clip == null)
@@ -886,7 +886,7 @@ namespace Hapbeat
             // endpoint instead of broadcasting target-less STREAM_DATA. The returned
             // handle exposes Deferred/Active/Stopped through Status.
             HapbeatStreamPlayback playback = GetEndpointStreamMixer().Add(
-                clip, baselineGain, initialGain, target, loop, startDelaySeconds);
+                clip, baselineGain, initialGain, target, loop, startDelaySeconds, playbackRate);
             if (_client.NoNetwork)
             {
                 // Expected, not a fault: nothing is sent, so no endpoint ever resolves.

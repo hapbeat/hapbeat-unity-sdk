@@ -3130,7 +3130,9 @@ namespace Hapbeat.Editor
             EditorGUILayout.PropertyField(outProp,
                 new GUIContent("Output",
                     "StreamGain: overall volume multiplier on the active StreamClip playback (0..2).\n" +
-                    "StreamPan: stereo pan (-1..+1). Ignored for mono clips."));
+                    "StreamPan: stereo pan (-1..+1). Ignored for mono clips.\n" +
+                    "StreamRate: playback rate (pitch, 0.25..4). The output range is the rate itself; " +
+                    "frequency and length change together."));
             EditorGUILayout.BeginHorizontal();
             EditorGUILayout.PrefixLabel(new GUIContent("Output Range",
                 "Target values at input min/max."));

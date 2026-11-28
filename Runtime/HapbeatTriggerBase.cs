@@ -196,8 +196,27 @@ namespace Hapbeat
         private float _pan = 0f;
 
         /// <summary>
+        /// Per-trigger playback rate (pitch) of a StreamClip, 0.25..4 (1 = as authored).
+        /// Frequency and length change together: 2 = an octave up in half the time.
+        /// While playing, the setter pushes the value to Playback.PlaybackRate immediately.
+        /// Not used by Command entries (a Kit clip played by the device has no rate).
+        /// Imperative counterpart to HapbeatParameterBinding (Output = StreamRate).
+        /// </summary>
+        public float PlaybackRate
+        {
+            get => _playbackRate;
+            set
+            {
+                _playbackRate = HapbeatStreamPlayback.ClampPlaybackRate(value);
+                if (_activePlayback != null && !_activePlayback.IsStopped)
+                    _activePlayback.PlaybackRate = _playbackRate;
+            }
+        }
+        private float _playbackRate = 1f;
+
+        /// <summary>
         /// Active StreamClip playback handle, or null if nothing is streaming.
-        /// Used by <see cref="HapbeatParameterBinding"/> to write Gain / Pan
+        /// Used by <see cref="HapbeatParameterBinding"/> to write Gain / Pan / PlaybackRate
         /// each frame. Cleared automatically when the stream stops.
         /// </summary>
         public HapbeatStreamPlayback ActivePlayback
@@ -269,25 +288,25 @@ namespace Hapbeat
         /// burst before the binding's per-frame Update takes over).
         /// </para>
         /// </summary>
-        private HapbeatParameterBinding FindBindingForEntry(string entryId, bool wantStreamGain)
+        private HapbeatParameterBinding FindBindingForEntry(string entryId, BindingOutputParameter output)
         {
             foreach (var b in GetComponentsInChildren<HapbeatParameterBinding>(true))
             {
-                if (BindingMatches(b, entryId, wantStreamGain)) return b;
+                if (BindingMatches(b, entryId, output)) return b;
             }
             foreach (var b in GetComponentsInParent<HapbeatParameterBinding>(true))
             {
-                if (BindingMatches(b, entryId, wantStreamGain)) return b;
+                if (BindingMatches(b, entryId, output)) return b;
             }
             return null;
         }
 
-        private bool BindingMatches(HapbeatParameterBinding b, string entryId, bool wantStreamGain)
+        private bool BindingMatches(HapbeatParameterBinding b, string entryId, BindingOutputParameter output)
         {
             if (b == null) return false;
             if (b.LinkedEventMap != _eventMap) return false;
             if (b.LinkedOwnerEntryId != entryId) return false;
-            return wantStreamGain ? b.IsStreamGainOutput : b.IsStreamPanOutput;
+            return b.EffectiveOutput == output;
         }
 
         /// <summary>
@@ -400,7 +419,7 @@ namespace Hapbeat
         private protected float ResolveFireGain(HapbeatEventEntry entry)
         {
             if (entry.mode != HapticMode.StreamClip) return _gainMultiplier;
-            var gainBind = FindBindingForEntry(entry.id, wantStreamGain: true);
+            var gainBind = FindBindingForEntry(entry.id, BindingOutputParameter.StreamGain);
             return gainBind != null ? gainBind.EvaluateNow() : _gainMultiplier;
         }
 
@@ -498,7 +517,7 @@ namespace Hapbeat
                         // (Self → Children → Parent)。同 GO だけだと、binding が trigger と別 GO に
                         // 置かれている (例: SequenceTrigger は root、binding は child 物体) 構成で
                         // 見つからず初回 chunk が 1.0 で送信される問題を回避。
-                        var gainBind = FindBindingForEntry(entry.id, wantStreamGain: true);
+                        var gainBind = FindBindingForEntry(entry.id, BindingOutputParameter.StreamGain);
                         float initialMod = gainBind != null ? gainBind.EvaluateNow() : _gainMultiplier;
                         float initialGain = baselineGain * initialMod;
 
@@ -507,14 +526,19 @@ namespace Hapbeat
                                       $"target='{target ?? "(broadcast)"}' gain={entry.gain:F2} " +
                                       $"clip_gain={(entry.IsMissingKitClipGain ? "?" : entry.EffectiveClipGain.ToString("F2"))} " +
                                       $"baseline={baselineGain:F2} initialMod={initialMod:F2} initial={initialGain:F2} loop={entry.loop}", this);
+                        // The playback rate (Output=StreamRate binding, else the script's PlaybackRate) is
+                        // passed at the start, so the first block already plays at it.
+                        var rateBind = FindBindingForEntry(entry.id, BindingOutputParameter.StreamRate);
+                        float initialRate = rateBind != null ? rateBind.EvaluateNow() : _playbackRate;
                         _activePlayback = HapbeatManager.Instance.StreamAudioClipUnreported(
-                            entry.streamClip, baselineGain, initialGain, target, entry.loop, startDelaySeconds);
+                            entry.streamClip, baselineGain, initialGain, target, entry.loop, startDelaySeconds,
+                            initialRate);
 
                         // pan binding (Output=StreamPan) も同様に Self → Children → Parent で探索し
                         // initial pan を pre-seed (gain と同様の race 対策)。無ければ script の _pan。
                         if (_activePlayback != null)
                         {
-                            var panBind = FindBindingForEntry(entry.id, wantStreamGain: false);
+                            var panBind = FindBindingForEntry(entry.id, BindingOutputParameter.StreamPan);
                             float initialPan = panBind != null ? panBind.EvaluateNow() : _pan;
                             _activePlayback.Pan = initialPan;
                         }

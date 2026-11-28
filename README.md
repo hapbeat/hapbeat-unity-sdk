@@ -91,7 +91,7 @@ Trigger は EventMap のエントリを **stable GUID** で参照するため、
 | **Hapbeat UnityEvent Trigger** | `Fire()` / `FireWithGain(float)` / `Stop()` を任意の UnityEvent から呼ぶ。UI Button の OnClick、XRI のイベント、Animation Event 等 |
 | **Hapbeat Sequence Trigger** | 掴む → 保持（ループ）→ 離す の 3 フェーズを 1 コンポーネントで管理 |
 | **Hapbeat Tick Trigger** | Slider / ScrollRect など連続値の変化からスナップ触覚を生成 |
-| **Hapbeat Parameter Binding** | Transform / 値を再生中の StreamClip の gain / pan にリアルタイムマッピング |
+| **Hapbeat Parameter Binding** | Transform / 値を再生中の StreamClip の gain / pan / 再生速度（ピッチ）にリアルタイムマッピング |
 | **Hapbeat Action Helper** | `Stop` / `StopAll` / `StopStream` / `Ping` を UnityEvent から呼べるようにするラッパー |
 | **Hapbeat Key Dispatcher** | キー入力 → UnityEvent（Input System） |
 | **Hapbeat Status Overlay** | 接続状態 / RTT を画面に表示するデバッグ HUD |

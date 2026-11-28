@@ -118,7 +118,9 @@ null), `int frame` (`Time.frameCount`), `double time` (`Time.timeAsDouble`).
 
 `HapbeatStreamPlayback` (returned by `StreamAudioClip`) — write per frame to
 modulate one source: `string Id { get; }`, `float Gain { get; set; }`,
-`float Pan { get; set; }`, `bool Loop { get; set; }`, `float BaselineGain { get; }`,
+`float Pan { get; set; }`, `float PlaybackRate { get; set; }` (pitch, 0.25..4, default 1:
+frequency and length change together, 2 = an octave up in half the time; from the next
+10 ms block, the read position carries on), `bool Loop { get; set; }`, `float BaselineGain { get; }`,
 `void ApplyGainModulation(float)`, `HapbeatStreamPlaybackStatus Status { get; }`
 (`Deferred` / `Active` / `Stopped`), `HapbeatStreamPlaybackDeferReason DeferReason { get; }`
 (`NoResolvedEndpoint`, `UnknownClass` = the device has not answered the lease request yet,
@@ -220,7 +222,9 @@ Add via `Add Component > Hapbeat/...`. All reference an `HapbeatEventMap` + an e
 - **Hapbeat Tick Trigger** (`HapbeatTickEmitter`) — snap/detent haptics from a
   continuous value (Slider / ScrollRect); `AbsolutePosition` or `AccumulatedMotion`.
 - **Hapbeat Parameter Binding** (`HapbeatParameterBinding`) — maps a Transform/value
-  to `StreamGain` / `StreamPan` on an active StreamClip playback in real time.
+  to `StreamGain` / `StreamPan` / `StreamRate` on an active StreamClip playback in real time
+  (`StreamRate`: the output range is the playback rate itself, clamped to 0.25..4).
+  Triggers also have `float PlaybackRate { get; set; }` (the imperative counterpart, like `Pan`).
 - **Hapbeat Action Helper** (`HapbeatActionHelper`) — instance-method wrappers for
   `Stop` / `StopAll` / `StopStream` / `Ping`, so singleton calls can be wired from
   Inspector UnityEvents.

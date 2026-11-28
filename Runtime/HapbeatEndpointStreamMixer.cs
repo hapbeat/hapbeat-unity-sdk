@@ -140,6 +140,44 @@ namespace Hapbeat
             }
         }
 
+        /// <summary>
+        /// Read position of one source at the start of each of the last blocks a session mixed. A re-splice puts the
+        /// cursor back exactly where the block it re-sends from began (sdk-multi-stream.md §5.11, §6.14): with a
+        /// playback rate, "blocks × block length" is not what the source advanced if the rate changed meanwhile.
+        /// </summary>
+        private sealed class BlockStarts
+        {
+            // 640 ms of 10 ms blocks, well past the send-ahead; a longer rewind falls back to the current rate.
+            public const int Capacity = 64;
+            private readonly double[] _positions = new double[Capacity];
+            private int _head; // slot the next block writes
+            private int _count;
+
+            public void Push(double position)
+            {
+                _positions[_head] = position;
+                _head = (_head + 1) % Capacity;
+                if (_count < Capacity) _count++;
+            }
+
+            /// <summary>Forgets the last <paramref name="blocks"/> blocks and returns where the earliest of them began.</summary>
+            public bool TryRewind(int blocks, out double position)
+            {
+                if (blocks > _count)
+                {
+                    _count = 0;
+                    position = 0;
+                    return false;
+                }
+                _head = (_head - blocks + Capacity) % Capacity;
+                _count -= blocks;
+                position = _positions[_head];
+                return true;
+            }
+
+            public void Clear() => _count = 0;
+        }
+
         private sealed class Session
         {
             public IPEndPoint Endpoint;
@@ -161,6 +199,8 @@ namespace Hapbeat
             // after its due time. Kept at "now" while the session sends nothing, so resuming never sends old silence.
             public double DueSec = double.NegativeInfinity;
             public readonly Dictionary<Source, double> Positions = new Dictionary<Source, double>();
+            // Where each source's read position was at the start of the blocks this session mixed (re-splice).
+            public readonly Dictionary<Source, BlockStarts> BlockHistory = new Dictionary<Source, BlockStarts>();
             // Channel gains each source was mixed with at the end of the previous block (§5.7).
             public readonly Dictionary<Source, ChannelGains> Gains = new Dictionary<Source, ChannelGains>();
             // Limiter gain at the end of the previous block (§5.8); 1 = no reduction.
@@ -356,22 +396,25 @@ namespace Hapbeat
         /// <param name="startDelaySeconds">The source starts this long after the call on the stream timeline
         /// (sample-accurate, DEC-093); 0 = at once. Every source plays the same network latency after its due
         /// time, whether or not others are streaming to the same device (re-splice).</param>
+        /// <param name="playbackRate">Initial <see cref="HapbeatStreamPlayback.PlaybackRate"/>, in effect from the
+        /// first block (0.25..4).</param>
         public HapbeatStreamPlayback Add(AudioClip clip, float baselineGain, float initialGain,
-            string authoredTarget, bool loop, double startDelaySeconds = 0)
+            string authoredTarget, bool loop, double startDelaySeconds = 0, float playbackRate = 1f)
         {
             if (clip == null) return null;
             RefreshSendAheadSeconds();
             var playback = new HapbeatStreamPlayback(
-                baselineGain, initialGain, loop, OnPlaybackStopRequested);
+                baselineGain, initialGain, loop, OnPlaybackStopRequested) { PlaybackRate = playbackRate };
             return AddSource(new Source(clip, playback, authoredTarget), startDelaySeconds);
         }
 
         internal HapbeatStreamPlayback AddSamples(float[] samples, int sampleRate, int channels,
-            float baselineGain, float initialGain, string target, bool loop, double startDelaySeconds = 0)
+            float baselineGain, float initialGain, string target, bool loop, double startDelaySeconds = 0,
+            float playbackRate = 1f)
         {
             RefreshSendAheadSeconds();
             var playback = new HapbeatStreamPlayback(
-                baselineGain, initialGain, loop, OnPlaybackStopRequested);
+                baselineGain, initialGain, loop, OnPlaybackStopRequested) { PlaybackRate = playbackRate };
             return AddSource(new Source(samples, sampleRate, channels, playback, target), startDelaySeconds);
         }
 
@@ -418,17 +461,26 @@ namespace Hapbeat
                 foreach (Source other in cursors)
                 {
                     int frames = other.Samples.Length / other.Channels;
+                    double rate = other.Playback.PlaybackRate;
+                    // Exactly where the first re-sent block began (§5.11): the read position, not blocks × length.
+                    double recordedPosition = 0;
+                    bool recorded = session.BlockHistory.TryGetValue(other, out BlockStarts starts) &&
+                        starts.TryRewind(blocks, out recordedPosition);
                     double position;
-                    if (from < other.StartSec) position = (from - other.StartSec) * other.SampleRate;
+                    if (from < other.StartSec) position = (from - other.StartSec) * other.SampleRate * rate;
+                    else if (recorded) position = recordedPosition;
                     else
                     {
-                        position = session.Positions[other] - blocks * ChunkSeconds * other.SampleRate;
+                        // Not mixed on this session for that long: assume the rate it plays at now.
+                        position = session.Positions[other] - blocks * ChunkSeconds * other.SampleRate * rate;
                         if (position < 0) position = other.Playback.Loop && frames > 0 ? (position % frames + frames) % frames : 0;
                     }
                     session.Positions[other] = position;
                 }
                 // The new source enters at its start (never part way into it).
-                session.Positions[source] = Math.Min(0, (from - source.StartSec) * source.SampleRate);
+                session.Positions[source] = Math.Min(0,
+                    (from - source.StartSec) * source.SampleRate * (double)source.Playback.PlaybackRate);
+                if (session.BlockHistory.TryGetValue(source, out BlockStarts sourceStarts)) sourceStarts.Clear();
 
                 ReplaceGenerationLocked(session, next);
                 session.DueSec = from;
@@ -881,7 +933,12 @@ namespace Hapbeat
                                 if (session.Mode == StreamEndpointMode.V2 && session.DataBlocksSent > 0 &&
                                     clock - session.LastDataSec >= OwnGapSeconds)
                                     RestartGenerationLocked(session);
-                                if (session.DueSec < clock - ChunkSeconds) session.DueSec = clock;
+                                if (session.DueSec < clock - ChunkSeconds)
+                                {
+                                    // A gap in the timeline: the recorded blocks no longer lead up to DueSec.
+                                    session.DueSec = clock;
+                                    foreach (BlockStarts starts in session.BlockHistory.Values) starts.Clear();
+                                }
                                 for (int b = 0; b < MaxBlocksPerPass && session.DueSec < clock + ahead; b++)
                                 {
                                     MixAndSendSessionLocked(session, frames, mix, pcm);
@@ -1002,9 +1059,18 @@ namespace Hapbeat
         {
             // First block on this session: where the source's start falls in it (negative = later in the block or
             // after it); one that is already past (a deferred source, an endpoint joining late) starts at frame 0.
+            // §5.11: the read position advances by the playback rate per output frame (at rate 1 the step is the
+            // plain resampling step, so the output is unchanged). A change applies from this block on.
+            double rate = source.Playback.PlaybackRate;
             if (!session.Positions.TryGetValue(source, out double position))
-                position = Math.Min(0, (session.DueSec - source.StartSec) * source.SampleRate);
-            double step = source.SampleRate / (double)OutputSampleRate;
+                position = Math.Min(0, (session.DueSec - source.StartSec) * source.SampleRate * rate);
+            double step = source.SampleRate / (double)OutputSampleRate * rate;
+            if (!session.BlockHistory.TryGetValue(source, out BlockStarts starts))
+            {
+                starts = new BlockStarts();
+                session.BlockHistory[source] = starts;
+            }
+            starts.Push(position);
             float gain = source.Playback.Gain;
             // One motor (§6.15): no pan, and both channels carry the source's mono mix,
             // which is what the receiver's (L+R)/2 plays anyway.
@@ -1037,7 +1103,8 @@ namespace Hapbeat
                     position %= sourceFrames;
                 }
                 int index = (int)position;
-                int next = Math.Min(index + 1, sourceFrames - 1);
+                // A loop interpolates its last frame towards its first; a one-shot holds its last frame (§5.11).
+                int next = index + 1 < sourceFrames ? index + 1 : source.Playback.Loop ? 0 : index;
                 float fraction = (float)(position - index);
                 float left = LerpSample(source, index, next, 0, fraction);
                 float right = source.Channels == 1 ? left : LerpSample(source, index, next, 1, fraction);
@@ -1155,6 +1222,7 @@ namespace Hapbeat
             {
                 session.Positions.Remove(source);
                 session.Gains.Remove(source);
+                session.BlockHistory.Remove(source);
                 session.MatchingSources.Remove(source);
             }
             for (int i = _parkedSessions.Count - 1; i >= 0; i--)
@@ -1162,6 +1230,7 @@ namespace Hapbeat
                 Session parked = _parkedSessions[i];
                 parked.Positions.Remove(source);
                 parked.Gains.Remove(source);
+                parked.BlockHistory.Remove(source);
                 if (parked.Positions.Count == 0) _parkedSessions.RemoveAt(i);
             }
         }
@@ -1235,6 +1304,7 @@ namespace Hapbeat
                 {
                     session.Positions.Remove(stalePositions[i]);
                     session.Gains.Remove(stalePositions[i]);
+                    session.BlockHistory.Remove(stalePositions[i]);
                 }
             }
         }

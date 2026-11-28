@@ -8,6 +8,7 @@ namespace Hapbeat.Tests
     {
         [TestCase(BindingOutputParameter.StreamGain)]
         [TestCase(BindingOutputParameter.StreamPan)]
+        [TestCase(BindingOutputParameter.StreamRate)]
         public void DuplicatedEntryIds_OnlyModulatePlaybackFromTheLinkedMap(BindingOutputParameter output)
         {
             var go = new GameObject("Two hands");
@@ -39,14 +40,15 @@ namespace Hapbeat.Tests
                 var leftBinding = AddBinding(go, left, presetId);
                 var rightBinding = AddBinding(go, right, presetId);
                 var resolve = typeof(HapbeatTriggerBase).GetMethod("FindBindingForEntry", BindingFlags.Instance | BindingFlags.NonPublic);
-                Assert.AreSame(rightBinding, resolve.Invoke(rightTrigger, new object[] { entryId, output == BindingOutputParameter.StreamGain }));
-                Assert.AreSame(leftBinding, resolve.Invoke(leftTrigger, new object[] { entryId, output == BindingOutputParameter.StreamGain }));
+                Assert.AreSame(rightBinding, resolve.Invoke(rightTrigger, new object[] { entryId, output }));
+                Assert.AreSame(leftBinding, resolve.Invoke(leftTrigger, new object[] { entryId, output }));
 
                 typeof(HapbeatParameterBinding).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)
                     .Invoke(rightBinding, null);
-                Assert.That(output == BindingOutputParameter.StreamGain ? rightPlayback.Gain : rightPlayback.Pan, Is.EqualTo(0.75f));
-                Assert.That(output == BindingOutputParameter.StreamGain ? leftPlayback.Gain : leftPlayback.Pan,
-                    Is.EqualTo(output == BindingOutputParameter.StreamGain ? 0.25f : 0f), "the other hand must be untouched");
+                Assert.That(Written(rightPlayback, output), Is.EqualTo(0.75f));
+                Assert.That(Written(leftPlayback, output),
+                    Is.EqualTo(output == BindingOutputParameter.StreamGain ? 0.25f
+                        : output == BindingOutputParameter.StreamRate ? 1f : 0f), "the other hand must be untouched");
             }
             finally
             {
@@ -55,6 +57,11 @@ namespace Hapbeat.Tests
                 if (right != null) Object.DestroyImmediate(right);
             }
         }
+
+        private static float Written(HapbeatStreamPlayback playback, BindingOutputParameter output) =>
+            output == BindingOutputParameter.StreamGain ? playback.Gain
+            : output == BindingOutputParameter.StreamRate ? playback.PlaybackRate
+            : playback.Pan;
 
         private static HapbeatParameterBinding AddBinding(GameObject go, HapbeatEventMap map, string presetId)
         {

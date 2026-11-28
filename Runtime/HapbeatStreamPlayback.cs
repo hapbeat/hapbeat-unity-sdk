@@ -87,7 +87,7 @@ namespace Hapbeat
 
     /// <summary>
     /// Handle to an active StreamClip playback. Exposes thread-safe runtime
-    /// controls (<see cref="Gain"/>, <see cref="Pan"/>, <see cref="Loop"/>) that
+    /// controls (<see cref="Gain"/>, <see cref="Pan"/>, <see cref="PlaybackRate"/>, <see cref="Loop"/>) that
     /// <see cref="HapbeatParameterBinding"/> can write to each frame for
     /// continuous haptic modulation.
     ///
@@ -95,7 +95,7 @@ namespace Hapbeat
     /// The streaming scheduler (owned by <see cref="HapbeatManager"/>) reads these
     /// values per-chunk, applies them to the PCM samples before they hit the
     /// wire, and sends STREAM_DATA with the modulated audio. No protocol
-    /// extension is required — dynamic volume / panning are implemented
+    /// extension is required — dynamic volume / panning / playback rate are implemented
     /// entirely on the SDK side.
     /// </para>
     ///
@@ -115,6 +115,7 @@ namespace Hapbeat
     {
         private float _gain;
         private float _pan;
+        private float _playbackRate;
         private int _loop;
         private int _stopped; // 0 = running, 1 = stopped
         private int _status = (int)HapbeatStreamPlaybackStatus.Deferred;
@@ -142,6 +143,7 @@ namespace Hapbeat
             _onStopRequested = onStopRequested;
             Volatile.Write(ref _gain, HapbeatGain.ToSendGain(initialGain));
             Volatile.Write(ref _pan, 0f);
+            Volatile.Write(ref _playbackRate, 1f);
             Volatile.Write(ref _loop, loop ? 1 : 0);
             Volatile.Write(ref _stopped, 0);
         }
@@ -188,6 +190,31 @@ namespace Hapbeat
             get => Volatile.Read(ref _pan);
             set => Volatile.Write(ref _pan, Mathf.Clamp(FiniteOrZero(value), -1f, 1f));
         }
+
+        /// <summary>Lowest <see cref="PlaybackRate"/> (a quarter speed).</summary>
+        public const float MinPlaybackRate = 0.25f;
+        /// <summary>Highest <see cref="PlaybackRate"/> (four times the speed).</summary>
+        public const float MaxPlaybackRate = 4f;
+
+        /// <summary>
+        /// Playback rate (pitch) of this source, <see cref="MinPlaybackRate"/> (0.25) ..
+        /// <see cref="MaxPlaybackRate"/> (4), default 1. Frequency and length change together:
+        /// 2 plays an octave up in half the time, 0.5 an octave down in twice the time
+        /// (contracts sdk-multi-stream.md §5.11). The mixer reads the clip at a fractional
+        /// position that advances by this rate per output frame and interpolates linearly
+        /// between neighbouring frames; at exactly 1 the output is unchanged. A change takes
+        /// effect from the next 10 ms mix block, and the read position carries on (no jump).
+        /// Values outside the range are clamped; NaN / infinity is written as 1. Thread-safe.
+        /// </summary>
+        public float PlaybackRate
+        {
+            get => Volatile.Read(ref _playbackRate);
+            set => Volatile.Write(ref _playbackRate, ClampPlaybackRate(value));
+        }
+
+        /// <summary>Clamps <paramref name="rate"/> to 0.25..4; a non-finite value is 1.</summary>
+        public static float ClampPlaybackRate(float rate) =>
+            float.IsNaN(rate) || float.IsInfinity(rate) ? 1f : Mathf.Clamp(rate, MinPlaybackRate, MaxPlaybackRate);
 
         /// <summary>
         /// Whether this logical source repeats after its final frame. Thread-safe;
