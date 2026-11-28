@@ -352,7 +352,8 @@ namespace Hapbeat
             if (entry == null) return 0f;
             if (entry.mode == HapticMode.Command) return 0f;
             if (entry.streamClip == null) return 0f;
-            return entry.streamClip.length;
+            // The one-shot plays at the trigger's PlaybackRate: rate 2 takes half the clip's length.
+            return entry.streamClip.length / PlaybackRate;
         }
 
         /// <summary>

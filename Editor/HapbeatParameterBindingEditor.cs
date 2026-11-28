@@ -170,6 +170,10 @@ namespace Hapbeat.Editor
                     new GUIContent("Output Min", "Output value when input = inputMin."));
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("_outputMax"),
                     new GUIContent("Output Max", "Output value when input = inputMax."));
+                DrawStreamRateRangeWarning(
+                    (BindingOutputParameter)serializedObject.FindProperty("_outputParameter").enumValueIndex,
+                    serializedObject.FindProperty("_outputMin").floatValue,
+                    serializedObject.FindProperty("_outputMax").floatValue);
 
                 // Debug section
                 EditorGUILayout.Space(4);
@@ -235,6 +239,17 @@ namespace Hapbeat.Editor
         }
 
         // ------------------------------------------------------------------------
+
+        /// <summary>Warns when a StreamRate output range leaves 0.25..4 (the rate is clamped there).</summary>
+        internal static void DrawStreamRateRangeWarning(BindingOutputParameter output, float outMin, float outMax)
+        {
+            if (output != BindingOutputParameter.StreamRate) return;
+            bool outside = Mathf.Min(outMin, outMax) < HapbeatStreamPlayback.MinPlaybackRate ||
+                Mathf.Max(outMin, outMax) > HapbeatStreamPlayback.MaxPlaybackRate;
+            if (outside)
+                EditorGUILayout.HelpBox("StreamRate uses the output as the playback rate itself (1 = as authored). " +
+                    "Values outside 0.25..4 are clamped, e.g. a 0..1 range plays at 0.25..1.", MessageType.Warning);
+        }
 
         /// <summary>
         /// Draw a banner at the top of the Inspector indicating whether the binding is

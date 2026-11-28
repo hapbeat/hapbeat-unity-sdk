@@ -3139,6 +3139,8 @@ namespace Hapbeat.Editor
             EditorGUILayout.PropertyField(bp.FindPropertyRelative("outputMin"), GUIContent.none);
             EditorGUILayout.PropertyField(bp.FindPropertyRelative("outputMax"), GUIContent.none);
             EditorGUILayout.EndHorizontal();
+            HapbeatParameterBindingEditor.DrawStreamRateRangeWarning((BindingOutputParameter)outProp.enumValueIndex,
+                bp.FindPropertyRelative("outputMin").floatValue, bp.FindPropertyRelative("outputMax").floatValue);
 
             EditorGUILayout.PropertyField(bp.FindPropertyRelative("debugLog"),
                 new GUIContent("Debug Log",

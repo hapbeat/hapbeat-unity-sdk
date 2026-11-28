@@ -12,11 +12,12 @@ Hapbeat Unity SDK の主要な変更点をまとめます。
 ### 追加
 - StreamClip の再生速度（ピッチ、DEC-113、contracts `sdk-multi-stream.md` §5.11）: `HapbeatStreamPlayback.PlaybackRate`（0.25〜4、既定 1。範囲の外は収める）。周波数と長さが一緒に変わる（2 = 1 オクターブ上で半分の長さ）。mixer は小数の読み位置を出力 1 frame あたり再生速度だけ進め、隣り合う 2 frame を線形補間で読む。再生中の変更は次の 10 ms のブロックから効き、読み位置は飛ばない。再生速度が 1 の間、出力は今までと同じ。
 - `HapbeatParameterBinding` の出力に `StreamRate`（出力の最小・最大をそのまま再生速度として使う）。既存の `StreamGain`・`StreamPan` の番号は変えていない。
-- Trigger の `PlaybackRate`（`Pan` と同じ形）。StreamClip の開始時に、`StreamRate` の binding があればその値、無ければこの値を渡す。
+- Trigger の `PlaybackRate`（`Pan` と同じ形）。StreamClip の開始時に、`StreamRate` の binding があればその値、無ければこの値を渡す。Sequence Trigger は On Start の one-shot の後に Loop を始めるまでの待ちを、長さ ÷ 再生速度にする。
+- Inspector と Event Map の binding で、`StreamRate` の出力の範囲が 0.25〜4 を外れると警告を出す（既存の binding を切り替えると 0..1 のまま残り、0.25..1 で鳴るため）。
 
 ### 修正
 - 差し替え（`sdk-multi-stream.md` §6.14）で、ほかの source を戻す位置を、送ったブロックごとに控えた読み位置で決める（再生速度を変えた直後でも正確に戻る）。
-- loop の source の末尾の frame を、先頭の frame へ向けて補間する（今までは末尾の値を保っていた。16 kHz・48 kHz の source では値は変わらない）。
+- loop の source の末尾の frame を、先頭の frame へ向けて補間する（今までは末尾の値を保っていた）。値が変わるのは、読み位置に端数がある時の、1 周に 1 frame だけ（16 kHz・48 kHz 以外の source、開始を遅らせた・差し替えで置いた source）。端数の無い source の出力は今までと bit 単位で同じ。
 
 ## [1.0.1] - 2026-11-06
 
