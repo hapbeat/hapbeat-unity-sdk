@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Hapbeat
 {
@@ -1110,6 +1111,60 @@ namespace Hapbeat
             target = ResolveTarget(target);
             byte[] payload = HapbeatProtocol.BuildPlayPayload(eventId, targetTimeUs, gain, target, pan);
             return SendCommandPacket(HapbeatProtocol.CMD_PLAY, payload, target);
+        }
+
+        /// <summary>
+        /// Send one PLAY <paramref name="sendCount"/> times as the identical datagram (same
+        /// sequence number), <paramref name="intervalMs"/> apart, the first after
+        /// <paramref name="delaySeconds"/>. The device drops the repeats it already received
+        /// (by sender and sequence number, contracts message-format.md §7.1), so a repeat only
+        /// matters when an earlier copy was lost. Used for Fire delivery
+        /// (<see cref="HapbeatDelivery"/>); <see cref="SendPlay"/> still sends once.
+        /// <para>
+        /// Only the first send runs on the calling thread, and only without a delay; the rest
+        /// run on the thread pool and never block the caller. Each scheduled send is skipped once
+        /// the client is disconnected or disposed, and No Network drops it like any datagram.
+        /// </para>
+        /// </summary>
+        /// <returns>The sequence number every copy carries.</returns>
+        internal ushort SendPlayRepeated(string eventId, float gain, string target, float pan,
+            int sendCount, float intervalMs, double delaySeconds = 0)
+        {
+            target = ResolveTarget(target);
+            byte[] payload = HapbeatProtocol.BuildPlayPayload(eventId, 0, gain, target, pan);
+            ushort seq = GetNextSequenceNumber();
+            byte[] packet = HapbeatProtocol.BuildPacket(HapbeatProtocol.CMD_PLAY, seq, payload);
+
+            int count = Math.Max(1, sendCount);
+            double interval = Math.Max(0.0, intervalMs);
+            double firstMs = Math.Max(0.0, delaySeconds) * 1000.0;
+            int index = 0;
+            if (firstMs <= 0.0)
+            {
+                SendCommandRaw(packet, target);
+                index = 1;
+            }
+            for (; index < count; index++)
+                ScheduleCommandResend(packet, target, firstMs + interval * index);
+            return seq;
+        }
+
+        private void ScheduleCommandResend(byte[] packet, string resolvedTarget, double dueMs)
+        {
+            int delayMs = (int)Math.Ceiling(dueMs);
+            Task.Delay(delayMs).ContinueWith(_ =>
+            {
+                if (_disposed || !IsConnected) return;
+                try
+                {
+                    SendCommandRaw(packet, resolvedTarget);
+                }
+                catch (Exception ex)
+                {
+                    // A thread-pool task has nobody to observe its exception: log it here.
+                    UnityEngine.Debug.LogException(ex);
+                }
+            }, TaskScheduler.Default);
         }
 
         /// <summary>Send a STOP command. <paramref name="target"/> is the device-addressing
