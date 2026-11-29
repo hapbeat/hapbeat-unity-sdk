@@ -57,6 +57,20 @@ namespace Hapbeat.Tests
         }
 
         [Test]
+        public void Gain_HasNoUpperCap_AndNegativeIsZero()
+        {
+            var playback = new HapbeatStreamPlayback(1f, 3f, false);
+            Assert.AreEqual(3f, playback.Gain, "initial gain");
+            playback.Gain = 4.5f;
+            Assert.AreEqual(4.5f, playback.Gain, "Gain setter");
+            playback.ApplyGainModulation(2.5f);
+            Assert.AreEqual(2.5f, playback.Gain, "gain modulation");
+            playback.Gain = -1f;
+            Assert.AreEqual(0f, playback.Gain, "negative setter");
+            Assert.AreEqual(0f, new HapbeatStreamPlayback(1f, -2f, false).Gain, "negative initial gain");
+        }
+
+        [Test]
         public void NaNSamples_MixToSilence_NotFullScaleNegative()
         {
             var sink = new Sink();

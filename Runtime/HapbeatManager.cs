@@ -790,7 +790,7 @@ namespace Hapbeat
         /// </para>
         /// </summary>
         /// <param name="clip">AudioClip to stream (will be read as PCM16).</param>
-        /// <param name="gain">Initial gain multiplier (0.0 - 2.0). Binding can
+        /// <param name="gain">Initial gain multiplier (≥ 0, no upper cap; 1 = authored strength). Binding can
         /// override this per frame via the returned handle.</param>
         /// <param name="target">Optional target filter (e.g. "player_1/pos_neck").
         /// Null selects every resolved device endpoint without broadcasting STREAM_DATA.</param>
@@ -885,8 +885,8 @@ namespace Hapbeat
 
         /// <summary>
         /// Fire delivery: send <paramref name="eventId"/> (the clip as installed on the device) as
-        /// a PLAY with the gain the stream would have started with, clamped to 0..1 (PLAY gain
-        /// does not boost), <see cref="HapbeatDelivery.CommandRepeat"/> times with one sequence
+        /// a PLAY with the gain the stream would have started with (≥ 0, not capped at 1: the same
+        /// value plays as loud as the stream would), <see cref="HapbeatDelivery.CommandRepeat"/> times with one sequence
         /// number, after <paramref name="startDelaySeconds"/>. Returns a handle that is already
         /// stopped, so callers that keep, poll or stop the handle work unchanged; writes to it
         /// have no effect.
@@ -894,7 +894,7 @@ namespace Hapbeat
         private HapbeatStreamPlayback FireInsteadOfStream(AudioClip clip, string eventId, float baselineGain,
             float initialGain, string target, float pan, double startDelaySeconds)
         {
-            float gain = float.IsNaN(initialGain) || float.IsInfinity(initialGain) ? 0f : Mathf.Clamp01(initialGain);
+            float gain = HapbeatStreamPlayback.ToSendGain(initialGain);
             _client.SendPlayRepeated(eventId, gain, target, pan, HapbeatDelivery.CommandRepeat,
                 HapbeatDelivery.CommandRepeatIntervalMs, startDelaySeconds);
 

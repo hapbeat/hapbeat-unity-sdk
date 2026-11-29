@@ -157,7 +157,7 @@ HapbeatDelivery.CommandRepeatIntervalMs = 12f;     // その間隔（既定 12 m
 
 - **置き換える条件** — Fire のとき、`StreamAudioClip`（全 overload と各 Trigger）の呼び出しのうち、`loop == false` で、クリップが FIRE 表に載っているものだけを PLAY に置き換えます。ループと、表に無いクリップは従来どおりストリームします。
 - **FIRE 表** — `Resources/HapbeatFireTable.json`（TextAsset。Kit を作る道具がデモごとに書き出す）。無ければ空で、すべてストリームします。書式: `{"version":1,"kit":"fps-kit","clips":{"<AudioClip.name>":"fps-kit.<basename>"}}`
-- **強さ** — PLAY の gain は、ストリームが開始時に PCM に掛けていた値（entry の gain × manifest の intensity × Trigger の `GainMultiplier` や StreamGain の binding）です。PLAY の gain は 0〜1 なので、1 を超える分は 1 に切り詰めます。
+- **強さ** — PLAY の gain は、ストリームが開始時に PCM に掛けていた値（entry の gain × manifest の intensity × Trigger の `GainMultiplier` や StreamGain の binding）です。1 = Studio（Kit）で決めた大きさで、1 を超えるとそれより大きく鳴ります。上限は設けず、ストリームと同じ値を送るので、同じ entry・同じ gain ならストリームでも PLAY でも同じ大きさです（NaN・無限・負は 0）。
 - **ハンドル** — 戻り値は停止済みの `HapbeatStreamPlayback`（null ではない）で、後から書いた Gain・Pan・Loop は効きません。強さは開始時に固定されるので、再生中に gain・pan を動かすクリップ（`GainMultiplier`・binding・ハンドルの `Gain` で変えるもの）は表に載せないでください。
 - **制約** — 単発のクリップだけ。本体にそのデモの Kit が入っていること。本体で同時に鳴らせる単発は 2 本までです。
 - 置き換えたことは、最初の 1 回だけ Console に 1 行出ます。`HapbeatManager.Fired` の報告は従来どおり 1 回（mode は StreamClip のまま）です。

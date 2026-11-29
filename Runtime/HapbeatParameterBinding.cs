@@ -437,7 +437,7 @@ namespace Hapbeat
                         //   final = entry.gain × intensity × bindingOutput
                         // Output range typically [0,1] where 1 = authored
                         // strength, 0 = silent. Can exceed 1 to boost past
-                        // authored; ApplyGainModulation clamps Gain to [0, 2].
+                        // authored (no upper cap; non-finite / negative becomes 0).
                         //
                         // Calls the same entry point as the imperative path
                         // (HapbeatTriggerBase.GainMultiplier setter) so the

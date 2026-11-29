@@ -74,7 +74,7 @@ namespace Hapbeat
             Id = Guid.NewGuid().ToString("N");
             BaselineGain = baselineGain;
             _onStopRequested = onStopRequested;
-            Volatile.Write(ref _gain, FiniteOrZero(initialGain));
+            Volatile.Write(ref _gain, ToSendGain(initialGain));
             Volatile.Write(ref _pan, 0f);
             Volatile.Write(ref _loop, loop ? 1 : 0);
             Volatile.Write(ref _stopped, 0);
@@ -83,13 +83,24 @@ namespace Hapbeat
         /// <summary>
         /// Overall gain multiplier applied to every sample before sending.
         /// Thread-safe; the streaming scheduler reads this per chunk.
-        /// Clamped to <c>[0, 2]</c> on write; NaN / infinity is written as 0.
+        /// Any finite value ≥ 0, with no upper cap: 1 = the authored strength, above 1 is
+        /// louder (the mix saturates when it becomes PCM16). NaN, infinity and negative
+        /// values are written as 0. A PLAY of the same entry carries the same value
+        /// (contracts message-format.md, PLAY "gain の範囲").
         /// </summary>
         public float Gain
         {
             get => Volatile.Read(ref _gain);
-            set => Volatile.Write(ref _gain, Mathf.Clamp(FiniteOrZero(value), 0f, 2f));
+            set => Volatile.Write(ref _gain, ToSendGain(value));
         }
+
+        /// <summary>
+        /// The gain as it goes on the wire or onto the PCM: the value itself when it is finite
+        /// and ≥ 0, otherwise 0. No upper cap, so a stream and a PLAY of the same entry at the
+        /// same gain play equally loud.
+        /// </summary>
+        internal static float ToSendGain(float value) =>
+            float.IsNaN(value) || float.IsInfinity(value) || value < 0f ? 0f : value;
 
         // Mathf.Clamp passes NaN through, and a NaN gain turns every mixed sample of
         // the endpoint into NaN. A non-finite value (e.g. a bound parameter divided
@@ -102,11 +113,11 @@ namespace Hapbeat
         /// Single shared entry point: <see cref="HapbeatTriggerBase.GainMultiplier"/>
         /// (imperative) and <see cref="HapbeatParameterBinding"/> Update (declarative)
         /// <b>both call this</b> so the formula lives in one place.
-        /// Typical modulator range is [0, 1] (= 0..authored); up to [0, 2] is allowed for boost.
+        /// Typical modulator range is [0, 1] (= 0..authored); above 1 boosts past authored.
         /// </summary>
         public void ApplyGainModulation(float modulator)
         {
-            Gain = BaselineGain * modulator;  // Gain setter clamps the result.
+            Gain = BaselineGain * modulator;  // Gain setter zeroes non-finite / negative results.
         }
 
         /// <summary>

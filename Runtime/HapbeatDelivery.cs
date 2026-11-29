@@ -24,7 +24,7 @@ namespace Hapbeat
     /// overloads, and every trigger) with <c>loop == false</c> whose clip is in
     /// <see cref="HapbeatFireTable"/> is sent as a PLAY of that clip's event id, so the clip
     /// must be installed on the device as a Kit. The PLAY carries the gain the stream would
-    /// have started with (clamped to 0..1), the target and the pan. The returned handle is
+    /// have started with (not capped at 1), the target and the pan. The returned handle is
     /// already stopped: gain / pan / loop written to it later change nothing, so a clip whose
     /// strength changes while it plays must stay out of the table.
     /// </para>
