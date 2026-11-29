@@ -926,8 +926,8 @@ namespace Hapbeat
 
         /// <summary>
         /// Fire delivery: send <paramref name="eventId"/> (the clip as installed on the device) as
-        /// a PLAY with the gain the stream would have started with, clamped to 0..1 (PLAY gain
-        /// does not boost), <see cref="HapbeatDelivery.CommandRepeat"/> times with one sequence
+        /// a PLAY with the gain the stream would have started with (<see cref="HapbeatGain.ToSendGain(float)"/>,
+        /// 0..1, as the stream source clamps it), <see cref="HapbeatDelivery.CommandRepeat"/> times with one sequence
         /// number, after <paramref name="startDelaySeconds"/>. Returns a handle that is already
         /// stopped, so callers that keep, poll or stop the handle work unchanged; writes to it
         /// have no effect.
@@ -935,7 +935,7 @@ namespace Hapbeat
         private HapbeatStreamPlayback FireInsteadOfStream(AudioClip clip, string eventId, float baselineGain,
             float initialGain, string target, float pan, double startDelaySeconds)
         {
-            float gain = float.IsNaN(initialGain) || float.IsInfinity(initialGain) ? 0f : Mathf.Clamp01(initialGain);
+            float gain = HapbeatGain.ToSendGain(initialGain);
             _client.SendPlayRepeated(eventId, gain, target, pan, HapbeatDelivery.CommandRepeat,
                 HapbeatDelivery.CommandRepeatIntervalMs, startDelaySeconds);
 

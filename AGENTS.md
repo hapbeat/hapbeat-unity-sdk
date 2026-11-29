@@ -155,7 +155,7 @@ public const string PrefsKey = "Hapbeat.AvOffsetMs";
   machine's value in Play mode. Apps let the player match it by ear and body with an
   in-app slider (e.g. a pause menu).
 
-## Fire delivery (`HapbeatDelivery` / `HapbeatFireTable`, static, 0.7.0-d1)
+## Fire delivery (`HapbeatDelivery` / `HapbeatFireTable`, static)
 
 Play one-shot StreamClips from the device's Kit instead of streaming them (e.g. on
 unreliable venue Wi-Fi). EventMaps and game code stay unchanged.
@@ -173,7 +173,7 @@ public static int   HapbeatFireTable.Count { get; }
   whose clip is in `Resources/HapbeatFireTable.json`
   (`{"version":1,"kit":"fps-kit","clips":{"<AudioClip.name>":"fps-kit.<basename>"}}`)
   is sent as PLAY of that event id. Loops and unlisted clips stream as before.
-- PLAY gain = the gain the stream would start with, clamped to 0..1; target and pan kept.
+- PLAY gain = the gain the stream would start with (`HapbeatGain.ToSendGain`, 0..1); target and pan kept.
 - Returns an already-stopped handle (not null): later Gain / Pan / Loop writes do nothing,
   so clips whose strength changes while playing must stay out of the table.
 - The device needs the demo's Kit installed and plays at most 2 one-shots at once.
