@@ -836,15 +836,32 @@ namespace Hapbeat
         /// <summary>
         /// <see cref="StreamAudioClip(AudioClip, float, float, string, bool, double)"/> without
         /// raising <see cref="Fired"/>: for the trigger paths, which report the fire themselves.
+        /// <para>
+        /// Every StreamClip start passes through here, so this is where
+        /// <see cref="HapbeatDeliveryMode.Fire"/> replaces a non-looping clip listed in
+        /// <see cref="HapbeatFireTable"/> by a PLAY (see <see cref="FireInsteadOfStream"/>).
+        /// </para>
         /// </summary>
+        /// <param name="firePan">Pan of the PLAY when the clip is fired instead of streamed. A stream
+        /// gets its pan from the returned handle; a fired clip cannot, so callers that set the
+        /// handle's pan right after the start pass the same value here.</param>
         internal HapbeatStreamPlayback StreamAudioClipUnreported(AudioClip clip, float baselineGain, float initialGain,
-            string target, bool loop, double startDelaySeconds = 0)
+            string target, bool loop, double startDelaySeconds = 0, float firePan = 0f)
         {
             if (!EnsureConnected()) return null;
             if (clip == null)
             {
                 Debug.LogWarning("[Hapbeat] StreamAudioClip: clip is null.");
                 return null;
+            }
+
+            // Loops, Stream mode and clips the device does not hold take the stream path
+            // below unchanged; the table is not even read in Stream mode.
+            if (!loop && HapbeatDelivery.Mode == HapbeatDeliveryMode.Fire &&
+                HapbeatFireTable.TryGetEventId(clip, out string fireEventId))
+            {
+                return FireInsteadOfStream(clip, fireEventId, baselineGain, initialGain, target, firePan,
+                    startDelaySeconds);
             }
 
             // Streaming intentionally waits for a PONG-backed addressed
@@ -864,6 +881,37 @@ namespace Hapbeat
             return playback;
         }
 
+        private bool _loggedFireDelivery;
+
+        /// <summary>
+        /// Fire delivery: send <paramref name="eventId"/> (the clip as installed on the device) as
+        /// a PLAY with the gain the stream would have started with, clamped to 0..1 (PLAY gain
+        /// does not boost), <see cref="HapbeatDelivery.CommandRepeat"/> times with one sequence
+        /// number, after <paramref name="startDelaySeconds"/>. Returns a handle that is already
+        /// stopped, so callers that keep, poll or stop the handle work unchanged; writes to it
+        /// have no effect.
+        /// </summary>
+        private HapbeatStreamPlayback FireInsteadOfStream(AudioClip clip, string eventId, float baselineGain,
+            float initialGain, string target, float pan, double startDelaySeconds)
+        {
+            float gain = float.IsNaN(initialGain) || float.IsInfinity(initialGain) ? 0f : Mathf.Clamp01(initialGain);
+            _client.SendPlayRepeated(eventId, gain, target, pan, HapbeatDelivery.CommandRepeat,
+                HapbeatDelivery.CommandRepeatIntervalMs, startDelaySeconds);
+
+            if (!_loggedFireDelivery)
+            {
+                _loggedFireDelivery = true;
+                Debug.Log($"[Hapbeat] Fire delivery: clips in {HapbeatFireTable.ResourcePath} " +
+                          $"({HapbeatFireTable.Count}) are played from the device's Kit instead of streamed " +
+                          $"(first: \"{clip.name}\" -> \"{eventId}\").");
+            }
+            Log($"▶ Play \"{eventId}\" for clip \"{clip.name}\" gain={gain:F2} pan={pan:F2} " +
+                $"target={target ?? "(broadcast)"} (Fire delivery{(_client.NoNetwork ? ", No Network: not sent" : "")})");
+
+            var inert = new HapbeatStreamPlayback(baselineGain, gain, false);
+            inert.MarkStopped();
+            return inert;
+        }
 
         /// <summary>Stops every logical stream source and ends each active endpoint session.</summary>
         public void StopStream()

@@ -145,6 +145,23 @@ HapbeatManager.AddressOverrideDisabled;
 
 詳細は [ターゲティング](https://devtools.hapbeat.com/docs/sdk-integration/unity-sdk/targeting/) を参照。
 
+## 本体保存のクリップで鳴らす（Fire 配信）
+
+Wi-Fi が不安定な会場などで、StreamClip の単発を、ストリームの代わりに本体に入れた Kit の PLAY で鳴らす機能です。EventMap とゲームのコードは変えず、実行時に切り替えます。
+
+```csharp
+HapbeatDelivery.Mode = HapbeatDeliveryMode.Fire;   // 既定は Stream。起動引数 -HapbeatDeliveryFire でも Fire
+HapbeatDelivery.CommandRepeat = 2;                 // 同じ PLAY を同じ seq で送る回数（1〜3、既定 2）
+HapbeatDelivery.CommandRepeatIntervalMs = 12f;     // その間隔（既定 12 ms）
+```
+
+- **置き換える条件** — Fire のとき、`StreamAudioClip`（全 overload と各 Trigger）の呼び出しのうち、`loop == false` で、クリップが FIRE 表に載っているものだけを PLAY に置き換えます。ループと、表に無いクリップは従来どおりストリームします。
+- **FIRE 表** — `Resources/HapbeatFireTable.json`（TextAsset。Kit を作る道具がデモごとに書き出す）。無ければ空で、すべてストリームします。書式: `{"version":1,"kit":"fps-kit","clips":{"<AudioClip.name>":"fps-kit.<basename>"}}`
+- **強さ** — PLAY の gain は、ストリームが開始時に PCM に掛けていた値（entry の gain × manifest の intensity × Trigger の `GainMultiplier` や StreamGain の binding）です。PLAY の gain は 0〜1 なので、1 を超える分は 1 に切り詰めます。
+- **ハンドル** — 戻り値は停止済みの `HapbeatStreamPlayback`（null ではない）で、後から書いた Gain・Pan・Loop は効きません。強さは開始時に固定されるので、再生中に gain・pan を動かすクリップ（`GainMultiplier`・binding・ハンドルの `Gain` で変えるもの）は表に載せないでください。
+- **制約** — 単発のクリップだけ。本体にそのデモの Kit が入っていること。本体で同時に鳴らせる単発は 2 本までです。
+- 置き換えたことは、最初の 1 回だけ Console に 1 行出ます。`HapbeatManager.Fired` の報告は従来どおり 1 回（mode は StreamClip のまま）です。
+
 ## サンプル
 
 Package Manager > Hapbeat SDK > Samples からインポートできます。

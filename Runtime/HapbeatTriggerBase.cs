@@ -508,17 +508,18 @@ namespace Hapbeat
                                       $"target='{target ?? "(broadcast)"}' gain={entry.gain:F2} " +
                                       $"intensity={(entry.IsMissingKitIntensity ? "?" : entry.EffectiveIntensity.ToString("F2"))} " +
                                       $"baseline={baselineGain:F2} initialMod={initialMod:F2} initial={initialGain:F2} loop={entry.loop}", this);
-                        _activePlayback = HapbeatManager.Instance.StreamAudioClipUnreported(
-                            entry.streamClip, baselineGain, initialGain, target, entry.loop, startDelaySeconds);
-
                         // pan binding (Output=StreamPan) も同様に Self → Children → Parent で探索し
                         // initial pan を pre-seed (gain と同様の race 対策)。無ければ script の _pan。
+                        // Fire 配信 (HapbeatDelivery) で PLAY に置き換わる場合は handle に後から
+                        // pan を書いても届かないので、同じ値を開始時に渡す。
+                        var panBind = FindBindingForEntry(entry.id, wantStreamGain: false);
+                        float initialPan = panBind != null ? panBind.EvaluateNow() : _pan;
+                        _activePlayback = HapbeatManager.Instance.StreamAudioClipUnreported(
+                            entry.streamClip, baselineGain, initialGain, target, entry.loop, startDelaySeconds,
+                            initialPan);
+
                         if (_activePlayback != null)
-                        {
-                            var panBind = FindBindingForEntry(entry.id, wantStreamGain: false);
-                            float initialPan = panBind != null ? panBind.EvaluateNow() : _pan;
                             _activePlayback.Pan = initialPan;
-                        }
 
                         if (_verboseLog)
                         {
