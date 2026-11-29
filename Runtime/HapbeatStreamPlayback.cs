@@ -148,11 +148,12 @@ namespace Hapbeat
 
         /// <summary>
         /// Overall gain multiplier applied to every sample before sending: this source's
-        /// sent value <c>clamp(clip_gain × app_gain, 0, 1)</c> (contracts
-        /// sdk-multi-stream.md §5.5; STREAM_BEGIN itself carries gain 1.0).
+        /// sent value <c>clip_gain × app_gain</c> (contracts sdk-multi-stream.md §5.5;
+        /// STREAM_BEGIN itself carries gain 1.0).
         /// Thread-safe; the streaming scheduler reads this per chunk.
-        /// Clamped to <c>[0, 1]</c> on write (<see cref="HapbeatGain.ToSendGain(float)"/>);
-        /// NaN / infinity is written as 0.
+        /// Written through <see cref="HapbeatGain.ToSendGain(float)"/>: any finite value ≥ 0,
+        /// no upper cap (the mix saturates when it becomes PCM16); NaN / infinity / negative
+        /// is written as 0.
         /// </summary>
         public float Gain
         {

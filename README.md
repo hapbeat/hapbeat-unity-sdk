@@ -56,7 +56,7 @@ HapbeatManager.Instance.StopAll();
 
 > `pan` は FIRE（Command モード）でデバイス側ミキサーが左右ゲインに展開する。**DEC-055 対応版のデバイスファームウェアが必要**で、未対応版は中央（`gain` のみ）で再生する。
 
-> 強さの式: 出力 = クリップ × アプリの倍率（`app_gain`）× 本体の音量、クリップ = WAV × 素材の強さ（Kit の manifest の `clip_gain`）。SDK が送る値は `clamp(clip_gain × app_gain, 0, 1)` で、`gain` 引数・EventMap の項目の `gain`・Trigger の倍率・binding はどれも `app_gain` の部品として掛け合わされる（頭打ちは最後の積だけ）。`Play(id, gain)` の直接の呼び出しは `clip_gain` を知らないので 1 として扱う。
+> 強さの式: 出力 = クリップ × アプリの倍率（`app_gain`）× 本体の音量、クリップ = WAV × 素材の強さ（Kit の manifest の `clip_gain`）。SDK が送る値は `clip_gain × app_gain` で、`gain` 引数・EventMap の項目の `gain`・Trigger の倍率・binding はどれも `app_gain` の部品として掛け合わされる。`app_gain` = 1 が Studio（Kit）で決めた大きさで、1 を超えるとそれより大きく鳴る（上限は設けない。NaN・無限・負は 0。PCM16 を超えた分は出力段で飽和する）。`Play(id, gain)` の直接の呼び出しは `clip_gain` を知らないので 1 として扱う。
 
 **利点**: 即座に動く、学習コストゼロ
 **欠点**: 触覚コードが散在する、ID やゲインがハードコード
@@ -159,7 +159,7 @@ HapbeatDelivery.CommandRepeatIntervalMs = 12f;     // その間隔（既定 12 m
 
 - **置き換える条件** — Fire のとき、`StreamAudioClip`（全 overload と各 Trigger）の呼び出しのうち、`loop == false` で、クリップが FIRE 表に載っているものだけを PLAY に置き換えます。ループと、表に無いクリップは従来どおりストリームします。
 - **FIRE 表** — `Resources/HapbeatFireTable.json`（TextAsset。Kit を作る道具がデモごとに書き出す）。無ければ空で、すべてストリームします。書式: `{"version":1,"kit":"fps-kit","clips":{"<AudioClip.name>":"fps-kit.<basename>"}}`
-- **強さ** — PLAY の gain は、ストリームが開始時に PCM に掛けていた値（`clip_gain` × entry の gain × Trigger の `GainMultiplier` や StreamGain の binding）です。ストリームと同じく `HapbeatGain.ToSendGain` で 0〜1 に切り詰めるので、1 を超える分は 1 になります。
+- **強さ** — PLAY の gain は、ストリームが開始時に PCM に掛けていた値（`clip_gain` × entry の gain × Trigger の `GainMultiplier` や StreamGain の binding）です。ストリームと同じ `HapbeatGain.ToSendGain` を通すので、同じ entry・同じ gain ならストリームでも PLAY でも同じ大きさです（1 で頭打ちにしません）。
 - **ハンドル** — 戻り値は停止済みの `HapbeatStreamPlayback`（null ではない）で、後から書いた Gain・Pan・Loop は効きません。強さは開始時に固定されるので、再生中に gain・pan を動かすクリップ（`GainMultiplier`・binding・ハンドルの `Gain` で変えるもの）は表に載せないでください。
 - **制約** — 単発のクリップだけ。本体にそのデモの Kit が入っていること。本体で同時に鳴らせる単発は 2 本までです。
 - 置き換えたことは、最初の 1 回だけ Console に 1 行出ます。`HapbeatManager.Fired` の報告は従来どおり 1 回（mode は StreamClip のまま）です。

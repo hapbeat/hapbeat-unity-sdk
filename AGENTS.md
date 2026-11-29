@@ -173,7 +173,8 @@ public static int   HapbeatFireTable.Count { get; }
   whose clip is in `Resources/HapbeatFireTable.json`
   (`{"version":1,"kit":"fps-kit","clips":{"<AudioClip.name>":"fps-kit.<basename>"}}`)
   is sent as PLAY of that event id. Loops and unlisted clips stream as before.
-- PLAY gain = the gain the stream would start with (`HapbeatGain.ToSendGain`, 0..1); target and pan kept.
+- PLAY gain = the gain the stream would start with (`HapbeatGain.ToSendGain`: ≥ 0, no upper cap),
+  so a fired clip plays as loud as the stream; target and pan kept.
 - Returns an already-stopped handle (not null): later Gain / Pan / Loop writes do nothing,
   so clips whose strength changes while playing must stay out of the table.
 - The device needs the demo's Kit installed and plays at most 2 one-shots at once.

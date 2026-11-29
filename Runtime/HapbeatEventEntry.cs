@@ -271,9 +271,9 @@ namespace Hapbeat
         /// <summary>
         /// <c>clip_gain × gain</c>: the entry's part of the value sent on the wire.
         /// Fire paths multiply the rest of app_gain (trigger multiplier, binding output,
-        /// call-time gain) on top; the product is clamped to [0, 1] only where it is sent
-        /// (<see cref="HapbeatGain.ToSendGain(float)"/>), so a gain above 1 can lift a
-        /// clip_gain below 1 (0.5 × 2 → 1.0).
+        /// call-time gain) on top; the product is sent as is (≥ 0, no upper cap,
+        /// <see cref="HapbeatGain.ToSendGain(float)"/>), so a gain above 1 plays louder
+        /// than the Kit set it (0.5 × 2 → 1.0, 0.8 × 2 → 1.6).
         /// <para>
         /// If the cache is unresolved (<c>CachedManifestClipGain &lt; 0</c>),
         /// returns plain <c>gain</c> (clip_gain 1). For a Kit entry callers should warn

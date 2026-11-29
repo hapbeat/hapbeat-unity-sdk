@@ -9,10 +9,10 @@ namespace Hapbeat.Tests
 {
     /// <summary>
     /// The value the SDK sends for a haptic's strength is
-    /// <c>clamp(clip_gain × app_gain, 0, 1)</c> on every fire path (contracts
-    /// kit-format.md "強さの式（正本）"): the PLAY <c>gain</c> on the wire and a stream
-    /// source's PCM multiplier (<see cref="HapbeatStreamPlayback.Gain"/>). Only the final
-    /// product is clamped, and a call-time gain multiplies clip_gain instead of replacing it.
+    /// <c>clip_gain × app_gain</c> on every fire path, with no upper cap (NaN / infinity /
+    /// negative → 0): the PLAY <c>gain</c> on the wire and a stream source's PCM multiplier
+    /// (<see cref="HapbeatStreamPlayback.Gain"/>). A call-time gain multiplies clip_gain
+    /// instead of replacing it.
     /// PLAYs go to a recording datagram sink and streams run on a No Network manager, so
     /// nothing leaves this PC.
     /// </summary>
@@ -24,11 +24,11 @@ namespace Hapbeat.Tests
 
         [TestCase(0.5f, 1f, 0.5f, TestName = "ToSendGain_ClipHalf_AppOne_IsHalf")]
         [TestCase(0.5f, 2f, 1f, TestName = "ToSendGain_ClipHalf_AppTwo_IsOne")]
-        [TestCase(0.8f, 2f, 1f, TestName = "ToSendGain_ClipPoint8_AppTwo_CapsAtOne")]
+        [TestCase(0.8f, 2f, 1.6f, TestName = "ToSendGain_ClipPoint8_AppTwo_IsNotCapped")]
         [TestCase(0.5f, 0f, 0f, TestName = "ToSendGain_AppZero_IsZero")]
-        [TestCase(1f, 1.5f, 1f, TestName = "ToSendGain_KitFree_AppOnePointFive_IsOne")]
+        [TestCase(1f, 1.5f, 1.5f, TestName = "ToSendGain_KitFree_AppOnePointFive_IsOnePointFive")]
         [TestCase(0.5f, -1f, 0f, TestName = "ToSendGain_NegativeApp_IsZero")]
-        public void ToSendGain_IsClampedProduct(float clipGain, float appGain, float expected)
+        public void ToSendGain_IsTheProduct_NoUpperCap(float clipGain, float appGain, float expected)
         {
             Assert.AreEqual(expected, HapbeatGain.ToSendGain(clipGain, appGain), Eps);
         }
@@ -42,24 +42,23 @@ namespace Hapbeat.Tests
         }
 
         [Test]
-        public void PlayPayload_GainIsClampedOnTheWire()
+        public void PlayPayload_GainIsNotCappedOnTheWire()
         {
-            Assert.AreEqual(1f, ReadPlayGain(HapbeatProtocol.BuildPlayPayload("k.e", 0L, 1.6f, "")), Eps);
+            Assert.AreEqual(1.6f, ReadPlayGain(HapbeatProtocol.BuildPlayPayload("k.e", 0L, 1.6f, "")), Eps);
             Assert.AreEqual(0f, ReadPlayGain(HapbeatProtocol.BuildPlayPayload("k.e", 0L, -0.5f, "")), Eps);
             Assert.AreEqual(0.6f, ReadPlayGain(HapbeatProtocol.BuildPlayPayload("k.e", 0L, 0.6f, "")), Eps);
         }
 
         [Test]
-        public void StreamPlayback_ClampsOnlyTheProduct()
+        public void StreamPlayback_GainIsTheProduct_NoUpperCap()
         {
-            // Baseline above 1 is kept (not clamped) so a modulator below 1 still scales it.
             var playback = new HapbeatStreamPlayback(1.6f, 1.6f, false);
             Assert.AreEqual(1.6f, playback.BaselineGain, Eps);
-            Assert.AreEqual(1f, playback.Gain, Eps, "initial gain caps at 1");
+            Assert.AreEqual(1.6f, playback.Gain, Eps, "initial gain is not capped");
             playback.ApplyGainModulation(0.5f);
-            Assert.AreEqual(0.8f, playback.Gain, Eps, "1.6 × 0.5, not min(1.6, 1) × 0.5");
+            Assert.AreEqual(0.8f, playback.Gain, Eps, "1.6 × 0.5");
             playback.ApplyGainModulation(2f);
-            Assert.AreEqual(1f, playback.Gain, Eps);
+            Assert.AreEqual(3.2f, playback.Gain, Eps, "1.6 × 2");
             playback.Gain = -0.2f;
             Assert.AreEqual(0f, playback.Gain, Eps);
         }
@@ -211,28 +210,28 @@ namespace Hapbeat.Tests
         }
 
         [Test]
-        public void Fire_Command_ProductAboveOne_CapsAtOne()
+        public void Fire_Command_ProductAboveOne_IsNotCapped()
         {
             var trigger = AddTrigger(CommandEntry(gain: 2f, clipGain: 0.8f));
             var sink = CapturePlays();
 
             trigger.Fire();
 
-            Assert.AreEqual(1f, SinglePlayGain(sink), Eps, "0.8 × 2 = 1.6 is sent as 1");
+            Assert.AreEqual(1.6f, SinglePlayGain(sink), Eps, "0.8 × 2 = 1.6 is sent as is");
         }
 
         [Test]
-        public void DirectPlay_KnowsNoClipGain_SendsClampedGain()
+        public void DirectPlay_KnowsNoClipGain_SendsTheGain()
         {
             var sink = CapturePlays();
 
             _manager.Play("test.hit", 1.5f);
 
-            Assert.AreEqual(1f, SinglePlayGain(sink), Eps, "clip_gain 1 × 1.5");
+            Assert.AreEqual(1.5f, SinglePlayGain(sink), Eps, "clip_gain 1 × 1.5");
         }
 
         [Test]
-        public void Fire_StreamClip_SourceGainIsClampedProduct()
+        public void Fire_StreamClip_SourceGainIsTheProduct()
         {
             var trigger = AddTrigger(StreamEntry(gain: 1.5f, clipGain: 0.8f));
             trigger.GainMultiplier = 0.5f;
@@ -244,18 +243,18 @@ namespace Hapbeat.Tests
             Assert.AreEqual(0.6f, trigger.ActivePlayback.Gain, Eps, "0.8 × 1.5 × 0.5");
 
             trigger.GainMultiplier = 2f;
-            Assert.AreEqual(1f, trigger.ActivePlayback.Gain, Eps, "1.2 × 2 caps at 1");
+            Assert.AreEqual(2.4f, trigger.ActivePlayback.Gain, Eps, "1.2 × 2, not capped");
         }
 
         [Test]
-        public void Fire_KitFreeStreamClip_ClipGainOne_CapsAtOne()
+        public void Fire_KitFreeStreamClip_ClipGainOne_IsNotCapped()
         {
             var trigger = AddTrigger(StreamEntry(gain: 1.5f, clipGain: -1f));
 
             trigger.Fire();
 
             Assert.IsNotNull(trigger.ActivePlayback);
-            Assert.AreEqual(1f, trigger.ActivePlayback.Gain, Eps, "Kit-free: clip_gain 1 × 1.5");
+            Assert.AreEqual(1.5f, trigger.ActivePlayback.Gain, Eps, "Kit-free: clip_gain 1 × 1.5");
         }
 
         // The PLAY payload (and a full datagram, header + payload) ends with

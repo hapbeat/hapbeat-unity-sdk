@@ -346,8 +346,9 @@ namespace Hapbeat
         /// </summary>
         /// <param name="eventId">Event identifier (null-terminated UTF-8 string).</param>
         /// <param name="targetTimeUs">Target time in microseconds.</param>
-        /// <param name="gain"><c>clip_gain × app_gain</c>. Clamped to [0, 1] before it goes
-        /// on the wire (<see cref="HapbeatGain.ToSendGain(float)"/>, contracts message-format.md §0x01).</param>
+        /// <param name="gain"><c>clip_gain × app_gain</c>. Goes on the wire through
+        /// <see cref="HapbeatGain.ToSendGain(float)"/> (≥ 0, no upper cap; NaN / infinity /
+        /// negative → 0; contracts message-format.md §0x01).</param>
         /// <param name="target">Target address string; "" for broadcast.</param>
         /// <param name="pan">Stereo balance (-1 = left only / 0 = center / +1 = right only).
         /// Clamped to [-1, +1] before it goes on the wire.</param>
@@ -363,10 +364,10 @@ namespace Hapbeat
             byte[] eventIdBytes = Encoding.UTF8.GetBytes(eventId ?? "");
             byte[] targetBytes  = Encoding.UTF8.GetBytes(target ?? "");
 
-            // Clamp here rather than at each call site so every PLAY on the wire is
+            // Sanitize here rather than at each call site so every PLAY on the wire is
             // spec-conformant regardless of who built it. NaN falls through to 0.
-            // gain is the final product clip_gain × app_gain: this is the one place a
-            // PLAY's gain is capped at 1 (callers never clamp the factors themselves).
+            // gain is the final product clip_gain × app_gain: it is not capped at 1, so a
+            // PLAY is as loud as a stream of the same entry at the same gain.
             gain = HapbeatGain.ToSendGain(gain);
             if (float.IsNaN(pan))   pan = 0f;
             else if (pan < -1f)     pan = -1f;

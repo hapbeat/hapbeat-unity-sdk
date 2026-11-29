@@ -10,7 +10,10 @@ Hapbeat Unity SDK の主要な変更点をまとめます。
 ## [Unreleased]
 
 ### 追加
-- `HapbeatDelivery`（Fire 配信）と `HapbeatFireTable`: `HapbeatDelivery.Mode = Fire`（または起動引数 `-HapbeatDeliveryFire`）のとき、ループしない StreamClip のうち `Resources/HapbeatFireTable.json` に載ったクリップを、ストリームせず本体の Kit の PLAY で鳴らす（gain はストリームの開始時の値を 0〜1 に切り詰めたもの、同じ seq で `CommandRepeat` 回送る）。戻り値は停止済みのハンドル。ループと表に無いクリップは従来どおりストリームする。
+- `HapbeatDelivery`（Fire 配信）と `HapbeatFireTable`: `HapbeatDelivery.Mode = Fire`（または起動引数 `-HapbeatDeliveryFire`）のとき、ループしない StreamClip のうち `Resources/HapbeatFireTable.json` に載ったクリップを、ストリームせず本体の Kit の PLAY で鳴らす（gain はストリームの開始時の値をそのまま送る。同じ seq で `CommandRepeat` 回送る）。戻り値は停止済みのハンドル。ループと表に無いクリップは従来どおりストリームする。
+
+### 変更
+- 送る強さの頭打ちを外した: `HapbeatGain.ToSendGain` は `clip_gain × app_gain` をそのまま返す（0 以上の有限の値。NaN・無限・負は 0）。`app_gain` = 1 が Kit で決めた大きさで、1 を超えるとそれより大きく鳴る。PLAY の `gain` と StreamClip の source の `Gain` の両方に効くので、同じ entry・同じ gain ならストリームでも PLAY（Fire 配信を含む）でも同じ大きさになる。
 
 ## [1.0.1] - 2026-11-06
 

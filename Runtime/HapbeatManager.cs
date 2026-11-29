@@ -927,7 +927,7 @@ namespace Hapbeat
         /// <summary>
         /// Fire delivery: send <paramref name="eventId"/> (the clip as installed on the device) as
         /// a PLAY with the gain the stream would have started with (<see cref="HapbeatGain.ToSendGain(float)"/>,
-        /// 0..1, as the stream source clamps it), <see cref="HapbeatDelivery.CommandRepeat"/> times with one sequence
+        /// the same value the stream source multiplies its PCM by, not capped at 1), <see cref="HapbeatDelivery.CommandRepeat"/> times with one sequence
         /// number, after <paramref name="startDelaySeconds"/>. Returns a handle that is already
         /// stopped, so callers that keep, poll or stop the handle work unchanged; writes to it
         /// have no effect.

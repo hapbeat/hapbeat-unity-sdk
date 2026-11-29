@@ -16,7 +16,7 @@ namespace Hapbeat.Tests
     /// <summary>
     /// <see cref="HapbeatDelivery"/> / <see cref="HapbeatFireTable"/>: in Fire mode a
     /// non-looping StreamClip listed in the table is sent as a PLAY of its device event
-    /// (gain clamped to 0..1, same sequence number repeated) and returns a stopped handle;
+    /// (the stream's start gain, not capped at 1; same sequence number repeated) and returns a stopped handle;
     /// loops, unlisted clips and Stream mode stream as before. Every client here sends into a
     /// recording datagram sink or runs in No Network, so nothing leaves this PC.
     /// </summary>
@@ -297,13 +297,13 @@ namespace Hapbeat.Tests
         }
 
         [Test]
-        public void FireMode_Trigger_GainIsTheStreamsStartGain_ClampedTo1_AndPanIsKept()
+        public void FireMode_Trigger_GainIsTheStreamsStartGain_NotCapped_AndPanIsKept()
         {
             HapbeatDelivery.Mode = HapbeatDeliveryMode.Fire;
             HapbeatDelivery.CommandRepeat = 1;
             LogAssert.Expect(LogType.Log, new Regex("Fire delivery"));
             var loud = AddStreamTrigger(Clip("shot"), 0.8f, loop: false);
-            loud.GainMultiplier = 1.5f;   // 0.8 × 1.5 = 1.2 → 1.0
+            loud.GainMultiplier = 1.5f;   // 0.8 × 1.5 = 1.2, sent as is
             loud.Pan = -0.5f;
 
             loud.Fire();
@@ -316,7 +316,7 @@ namespace Hapbeat.Tests
             ReadPlay(plays[0], out string eventId, out string target, out float gain, out float pan);
             Assert.AreEqual("test-kit.shot", eventId);
             Assert.AreEqual("player_1/pos_neck", target);
-            Assert.AreEqual(1f, gain, 1e-6f, "PLAY gain is clamped to 1");
+            Assert.AreEqual(1.2f, gain, 1e-6f, "PLAY gain is not capped at 1");
             Assert.AreEqual(-0.5f, pan, 1e-6f, "the trigger's pan reaches the PLAY");
 
             var quiet = AddStreamTrigger(Clip("hum"), 0.5f, loop: false);
@@ -327,6 +327,48 @@ namespace Hapbeat.Tests
             ReadPlay(plays[1], out eventId, out _, out gain, out _);
             Assert.AreEqual("test-kit.hum", eventId);
             Assert.AreEqual(0.4f, gain, 1e-6f);
+        }
+
+        [Test]
+        public void SameEntrySameGain_FireAndStream_UseTheSameValue()
+        {
+            // Stream: the trigger's PCM multiplier.
+            HapbeatDelivery.Mode = HapbeatDeliveryMode.Stream;
+            var streamed = AddStreamTrigger(Clip("shot"), 1.5f, loop: false);
+            streamed.Fire();
+            Assert.IsNotNull(streamed.ActivePlayback, "Stream mode streams");
+            float streamGain = streamed.ActivePlayback.Gain;
+            streamed.Stop();
+
+            // Fire: the same entry gain as a PLAY.
+            HapbeatDelivery.Mode = HapbeatDeliveryMode.Fire;
+            HapbeatDelivery.CommandRepeat = 1;
+            LogAssert.Expect(LogType.Log, new Regex("Fire delivery"));
+            var fired = AddStreamTrigger(Clip("shot"), 1.5f, loop: false);
+            fired.Fire();
+            List<byte[]> plays = _sink.Plays();
+            Assert.AreEqual(1, plays.Count);
+            ReadPlay(plays[0], out _, out _, out float playGain, out _);
+
+            Assert.AreEqual(1.5f, streamGain, 1e-6f, "the stream multiplies the PCM by 1.5");
+            Assert.AreEqual(1.5f, playGain, 1e-6f, "the PLAY carries 1.5");
+        }
+
+        [TestCase(-0.5f)]
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        public void FireMode_NegativeOrNonFiniteGain_SendsZero(float value)
+        {
+            HapbeatDelivery.Mode = HapbeatDeliveryMode.Fire;
+            HapbeatDelivery.CommandRepeat = 1;
+            LogAssert.Expect(LogType.Log, new Regex("Fire delivery"));
+
+            _manager.StreamAudioClip(Clip("shot"), value);
+
+            List<byte[]> plays = _sink.Plays();
+            Assert.AreEqual(1, plays.Count);
+            ReadPlay(plays[0], out _, out _, out float gain, out _);
+            Assert.AreEqual(0f, gain);
         }
 
         [Test]
